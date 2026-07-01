@@ -1,0 +1,193 @@
+generator client {
+    provider = "prisma-client-js"
+    binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
+    output = "/home/ubuntu/agentic_product_management/nextjs_space/node_modules/.prisma/client"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  password      String    @default("")
+  role          String    @default("user")
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  accounts      Account[]
+  sessions      Session[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Hypothesis {
+  id              String       @id @default(cuid())
+  title           String
+  description     String       @db.Text
+  targetAudience  String
+  successCriteria String       @db.Text
+  status          String       @default("ENTWURF")
+  priority        String       @default("MITTEL")
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  experiments     Experiment[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Experiment {
+  id                String             @id @default(cuid())
+  hypothesisId      String
+  type              String
+  status            String             @default("GEPLANT")
+  startDate         DateTime?
+  endDate           DateTime?
+  results           Json?
+  description       String?            @db.Text
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  hypothesis        Hypothesis         @relation(fields: [hypothesisId], references: [id], onDelete: Cascade)
+  validationResults ValidationResult[]
+  landingPages      LandingPage[]
+
+  @@index([hypothesisId])
+  @@index([status])
+}
+
+model MarketInsight {
+  id        String   @id @default(cuid())
+  category  String
+  title     String
+  content   String   @db.Text
+  sources   Json?
+  tags      String[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([category])
+  @@index([createdAt])
+}
+
+model ValidationResult {
+  id           String     @id @default(cuid())
+  experimentId String
+  metrics      Json
+  conclusion   String     @db.Text
+  validated    Boolean    @default(false)
+  score        Float?     
+  createdAt    DateTime   @default(now())
+  experiment   Experiment @relation(fields: [experimentId], references: [id], onDelete: Cascade)
+
+  @@index([experimentId])
+  @@index([validated])
+}
+
+model LandingPage {
+  id            String            @id @default(cuid())
+  slug          String            @unique
+  experimentId  String
+  title         String
+  headline      String
+  subheadline   String?           @db.Text
+  bodyHtml      String            @db.Text
+  ctaText       String            @default("Jetzt starten")
+  brandColor    String            @default("#6366f1")
+  heroImage     String?           
+  features      Json?             
+  testimonial   Json?             
+  published     Boolean           @default(false)
+  views         Int               @default(0)
+  uniqueVisitors Int              @default(0)
+  ctaClicks     Int               @default(0)
+  conversions   Int               @default(0)
+  microConversions Int            @default(0)   // Micro-Conversions (#5): Absichts-Signale vor der Haupt-Conversion
+  avgTimeOnPage Float             @default(0)
+  bounceCount   Int               @default(0)
+  channelStats  Json?             
+  // --- Wert-Austausch (#1) & Transparenz-Modus (#4) ---
+  transparencyMode  Boolean       @default(true)   // ehrlicher Frühzugang-Hinweis anzeigen
+  experimentStage   String?                        // z.B. "In früher Testphase", "Beta", "Konzept"
+  valueProposition  String?       @db.Text         // Überschrift/Text nach erfolgreicher Eingabe
+  nextSteps         Json?                          // Array konkreter nächster Schritte (String[])
+  leadMagnetTitle   String?                        // Titel der sofort gelieferten Ressource
+  leadMagnetUrl     String?                        // Link zu Ressource/Kalender (Download oder extern)
+  waitlistEnabled   Boolean       @default(true)   // Wartelisten-Position anzeigen
+  waitlistBase      Int           @default(0)      // Basis-Offset für realistische Position
+  // --- CTA-Modus je Experiment-Typ (#2) ---
+  ctaMode           String?                        // "waitlist" | "pricing" | "booking" (leer = aus Typ ableiten)
+  pricingTiers      Json?                          // Array {name, price, period, features[], highlighted} für Preistest
+  bookingUrl        String?                        // Kalender-/Terminbuchungs-Link für Concierge/Demo
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  experiment    Experiment        @relation(fields: [experimentId], references: [id], onDelete: Cascade)
+  leads         LandingPageLead[]
+
+  @@index([slug])
+  @@index([experimentId])
+  @@index([published])
+}
+
+model LandingPageLead {
+  id            String      @id @default(cuid())
+  landingPageId String
+  email         String
+  name          String?
+  source        String?     
+  channel       String?     
+  selectedTier  String?                  // gewählte Preisstufe (Preistest – Zahlungsbereitschaft)
+  createdAt     DateTime    @default(now())
+  landingPage   LandingPage @relation(fields: [landingPageId], references: [id], onDelete: Cascade)
+
+  @@index([landingPageId])
+  @@index([email])
+}
+
+model AgentLog {
+  id        String   @id @default(cuid())
+  agentName String
+  action    String
+  details   String?  @db.Text
+  status    String   @default("SUCCESS")
+  createdAt DateTime @default(now())
+
+  @@index([agentName])
+  @@index([createdAt])
+}
